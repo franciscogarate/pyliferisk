@@ -407,3 +407,42 @@ def test_geometric_deferred_whole_life_fractional():
                 mtj = Actuarial(lx=mt.lx, i=j)
                 assert plr.qtax(mt, age, 2, growth, m) == pytest.approx(nEx(mtj, age, 2) * ax(mtj, age + 2, m))
                 assert plr.qtaax(mt, age, 2, growth, m) == pytest.approx(nEx(mtj, age, 2) * aax(mtj, age + 2, m))
+
+
+def test_short_terms_ignore_long_geometric_tails(mt):
+    age, growth = 20, 0.7
+    r = (1 + growth) / (1 + mt.i)
+    assert annuity(mt, age, 1, 0, increase=['g', growth]) == pytest.approx(1)
+    for t in (0, 2):
+        for n in (1, 3):
+            for p in (0, 1):
+                expected = math.fsum(mt.lx[age + k] / mt.lx[age] * r**k
+                                     for k in range(t + p, t + p + n))
+                assert annuity(mt, age, n, p, deferred=t, increase=['g', growth]) == pytest.approx(expected)
+    assert qAxn(mt, age, 1, growth) == pytest.approx(r * mt.qx[age])
+
+
+def test_arithmetic_annuity_payment_frequency():
+    mt = Actuarial(lx=[100, 10, 0], i=0)
+    for p in (0, 1):
+        for m in (1, 2, 12):
+            # Uniform deaths at zero interest give linear survival within a year.
+            expected = math.fsum(1 - .9 * j / m for j in range(p, p + m)) / m
+            assert annuity(mt, 0, 1, p, m, increase=['a', 1]) == pytest.approx(expected)
+            assert annuity(mt, 0, 1, p, m) == pytest.approx(expected)
+            second = math.fsum(.1 * (1 - j / m) for j in range(p, p + m)) / m
+            assert annuity(mt, 0, 'w', p, m, increase=['a', 1]) == pytest.approx(expected + 2 * second)
+            assert annuity(mt, 0, 'w', p, m, deferred=1, increase=['a', 1]) == pytest.approx(second)
+
+
+def test_one_payment_is_independent_of_future_growth():
+    from pyliferisk.mortalitytables import FIN
+    mt = Actuarial(nt=FIN, i=.02)
+    assert annuity(mt, 0, 1, 0, increase=['g', .08]) == pytest.approx(1)
+    assert annuity(mt, 0, 1, 1, increase=['g', .08]) == pytest.approx(1.08 / 1.02)
+
+
+def test_term_beyond_table():
+    mt = Actuarial(lx=[100, 10, 0], i=0)
+    with pytest.raises(IndexError):
+        annuity(mt, 0, 3, 0)

@@ -16,6 +16,7 @@
 #    You should have received a copy of the GNU General Public License
 #    along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+import math
 import numbers
 import warnings
 
@@ -230,17 +231,24 @@ def Ax(mt, x):
     It is also commonly referred to as the Actuarial Value or Actuarial Present Value. """
     return mt.Mx[x] / mt.Dx[x]
 
+def _term_sum(values, start, stop):
+    """Sum only the requested term, preserving the tail-table index bounds."""
+    if start >= len(values) or stop >= len(values):
+        raise IndexError('term exceeds the table')
+    return math.fsum(values[start:stop])
+
+
 # Term insurance ---
 def Axn(mt, x, n):
     """ (A^1)x:n : Returns the EPV (net single premium) of a term insurance. """
-    return (mt.Mx[x] - mt.Mx[x + n]) / mt.Dx[x]
+    return _term_sum(mt.Cx, x, x + n) / mt.Dx[x]
 
 # Endowment insurance ---
 def AExn(mt, x, n):
     """ AExn : Returns the EPV of a endowment insurance.
     An endowment insurance provides a combination of a term insurance and a pure endowment
     """
-    return (mt.Mx[x] - mt.Mx[x + n]) / mt.Dx[x] + mt.Dx[x + n] / mt.Dx[x]
+    return _term_sum(mt.Cx, x, x + n) / mt.Dx[x] + mt.Dx[x + n] / mt.Dx[x]
 
 # Deferred insurance benefits ---
 def tAx(mt, x, t):
@@ -250,7 +258,7 @@ def tAx(mt, x, t):
 def tAxn(mt, x, n, t):
     """ t/Axn : Returns the EPV (net single premium) of a deferred term insurance
     (deferred t years, term n years). """
-    return (mt.Mx[x + t] - mt.Mx[x + t + n]) / mt.Dx[x]
+    return _term_sum(mt.Cx, x + t, x + t + n) / mt.Dx[x]
 
 # IAx  ---
 def IAx(mt, x):
@@ -292,18 +300,18 @@ def aaxn(mt, x, n, m=1):
     n-year temporary life annuity-anticipatory. Payable 'm' per year at the beginning of the period
     """
     if m == 1:
-        return (mt.Nx[x] - mt.Nx[x + n]) / mt.Dx[x]
+        return _term_sum(mt.Dx, x, x + n) / mt.Dx[x]
     else:
-        return (mt.Nx[x] - mt.Nx[x + n]) / mt.Dx[x] - ((float(m - 1) / float(m * 2)) * (1 - nEx(mt, x, n)))
+        return _term_sum(mt.Dx, x, x + n) / mt.Dx[x] - ((float(m - 1) / float(m * 2)) * (1 - nEx(mt, x, n)))
 
 def axn(mt, x, n, m=1):
     """ axn : Return the actuarial present value of a (immediate) temporal (term certain) annuity:
     n-year temporary life annuity-late. Payable 'm' per year at the ends of the period
     """
     if m == 1:
-        return (mt.Nx[x + 1] - mt.Nx[x + n + 1]) / mt.Dx[x]
+        return _term_sum(mt.Dx, x + 1, x + n + 1) / mt.Dx[x]
     else:
-        return (mt.Nx[x + 1] - mt.Nx[x + n + 1]) / mt.Dx[x] + ((float(m - 1) / float(m * 2)) * (1 - nEx(mt, x, n)))
+        return _term_sum(mt.Dx, x + 1, x + n + 1) / mt.Dx[x] + ((float(m - 1) / float(m * 2)) * (1 - nEx(mt, x, n)))
 
 def aax(mt, x, m=1):
     """ äx : Returns the actuarial present value of an (immediate) annuity of 1 per time period
@@ -323,9 +331,9 @@ def taaxn(mt, x, n, t, m=1):
     Payable 'm' per year at the beginning of the period
     """
     if m == 1:
-        return (mt.Nx[x + t] - mt.Nx[x + t + n]) / mt.Dx[x]
+        return _term_sum(mt.Dx, x + t, x + t + n) / mt.Dx[x]
     else:
-        return (mt.Nx[x + t] - mt.Nx[x + t + n]) / mt.Dx[x] - \
+        return _term_sum(mt.Dx, x + t, x + t + n) / mt.Dx[x] - \
                ((float(m - 1) / float(m * 2)) * (nEx(mt, x, t) - nEx(mt, x, t + n)))
 
 def taxn(mt, x, n, t, m=1):
@@ -334,9 +342,9 @@ def taxn(mt, x, n, t, m=1):
     Payable 'm' per year at the ends of the period
     """
     if m == 1:
-        return (mt.Nx[x + t + 1] - mt.Nx[x + t + n + 1]) / mt.Dx[x]
+        return _term_sum(mt.Dx, x + t + 1, x + t + n + 1) / mt.Dx[x]
     else:
-        return (mt.Nx[x + t + 1] - mt.Nx[x + t + n + 1]) / mt.Dx[x] + \
+        return _term_sum(mt.Dx, x + t + 1, x + t + n + 1) / mt.Dx[x] + \
                ((float(m - 1) / float(m * 2)) * (nEx(mt, x, t) - nEx(mt, x, t + n)))
 
 def taax(mt, x, t, m=1):
@@ -459,7 +467,7 @@ def annuity(mt, x, n, p, m=1, *args, deferred=0, increase=None):
         m = Payable 'm' per year (fractional payments). Default = 1 (annually)
         deferred = The deferring period in years (keyword argument, default 0).
         increase = None (level annuity), ['g', q] (geometrically increasing at
-            rate q) or ['a', q] (arithmetically increasing, unitary).
+            rate q) or ['a', q] (arithmetically increasing, unitary annual steps).
 
     Legacy (deprecated) positional syntax is still accepted:
         annuity(mt, x, n, p, m, ['a/g', q], -d)
@@ -531,6 +539,17 @@ def annuity(mt, x, n, p, m=1, *args, deferred=0, increase=None):
             else:
                 return qtaxn(mt, x, n, t, q, m) if post else qtaaxn(mt, x, n, t, q, m)
     else:
+        if m != 1 and (wh_l or not deff):
+            # The annual amount increases at each policy anniversary.
+            # Use the same within-year approximation as a level annuity.
+            years = mt.w - x - t + 1 if wh_l else n
+            adjustment = (m - 1) / (2 * m)
+            def annual_value(k):
+                start = mt.Dx[x + t + k]
+                end = mt.Dx[x + t + k + 1]
+                correction = adjustment * (start - end)
+                return end + correction if post else start - correction
+            return math.fsum((k + 1) * annual_value(k) for k in range(years)) / mt.Dx[x]
         if not deff:
             if wh_l:
                 return Iax(mt, x) if post else Iaax(mt, x)
