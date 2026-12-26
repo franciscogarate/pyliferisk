@@ -407,3 +407,14 @@ def test_geometric_deferred_whole_life_fractional():
                 mtj = Actuarial(lx=mt.lx, i=j)
                 assert plr.qtax(mt, age, 2, growth, m) == pytest.approx(nEx(mtj, age, 2) * ax(mtj, age + 2, m))
                 assert plr.qtaax(mt, age, 2, growth, m) == pytest.approx(nEx(mtj, age, 2) * aax(mtj, age + 2, m))
+
+
+def test_last_survivors_have_a_matching_one_year_rate():
+    from pyliferisk.mortalitytables import ELTM15, ELTF15
+
+    for table in (Actuarial(nt=ELTM15, i=.02), Actuarial(nt=ELTF15, i=.02),
+                  MortalityTable(qx=[.1, .2]), MortalityTable(qx=[.1, 1.0])):
+        age = table.w
+        assert qx(table, age) == tqx(table, age, 1) == 1
+        assert px(table, age) == tpx(table, age, 1) == 0
+        assert len(table.qx) == len(table.lx) - 1

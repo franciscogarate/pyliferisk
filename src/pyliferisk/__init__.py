@@ -69,6 +69,9 @@ class MortalityTable:
                 self.lx.append(self.lx[-1] * (1 - val))
         if self.lx[-1] != 0.0:
             self.lx.append(0.0)
+            # Match the closing transition from positive lives to zero.
+            if self.qx and len(self.qx) == len(self.lx) - 2:
+                self.qx.append(1.0)
         if self.w == 0:
             self.w = self.lx.index(0) - 1
         if not self.qx:
